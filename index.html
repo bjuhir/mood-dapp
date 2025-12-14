@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Mood-Dapp</title>
+
+    <style>
+      body {
+        text-align: center;
+        font-family: Arial, Helvetica, sans-serif;
+      }
+
+      div {
+        width: 80%; 
+        max-width: 400px;
+        margin: 0 auto;
+        display: flex;
+        flex-direction: column;
+      }
+
+      button {
+        width: 100%;
+        margin: 10px 0px 5px 0px;
+        padding: 8px;
+        cursor: pointer;
+      }
+
+      #status {
+        color: green;
+        font-weight: bold;
+      }
+    </style>
+  </head>
+  <body>
+    <script>
+      var getMood;
+      var setMood;
+      var connectWallet; // Function to handle connection
+    </script>
+
+    <script type="module">
+      import {
+        createWalletClient,
+        custom,
+        getContract,
+      } from "https://esm.sh/viem";
+      import { sepolia } from "https://esm.sh/viem/chains";
+
+      // Variables to hold state
+      let walletClient;
+      let address;
+      let MoodContractInstance;
+
+      // Contract details
+      const MoodContractAddress =
+        "0xADD425c25F72Cba9989D6C5929Cdef787Ce0f9BE";
+      const MoodContractABI = [
+        {
+          inputs: [
+            {
+              internalType: "string",
+              name: "_mood",
+              type: "string",
+            },
+          ],
+          name: "setMood",
+          outputs: [],
+          stateMutability: "nonpayable",
+          type: "function",
+        },
+        {
+          inputs: [],
+          name: "getMood",
+          outputs: [
+            {
+              internalType: "string",
+              name: "",
+              type: "string",
+            },
+          ],
+          stateMutability: "view",
+          type: "function",
+        },
+      ];
+
+      /**
+       * Connects the wallet, initializes the Viem client, and sets up the contract instance.
+       * This function must be called on a user interaction (like a button click) to trigger MetaMask.
+       */
+      connectWallet = async function () {
+        if (typeof window.ethereum === "undefined") {
+          document.getElementById("status").innerText =
+            "MetaMask is not installed. Please install it.";
+          return;
+        }
+
+        try {
+          // 1. Create a client that connects the user's account to Ethereum Sepolia
+          walletClient = createWalletClient({
+            chain: sepolia,
+            transport: custom(window.ethereum),
+          });
+
+          // 2. Request addresses - This triggers the MetaMask connection pop-up!
+          const accounts = await walletClient.requestAddresses();
+          [address] = accounts;
+
+          // 3. Initialize the contract instance now that we have the client
+          MoodContractInstance = getContract({
+            address: MoodContractAddress,
+            abi: MoodContractABI,
+            client: walletClient,
+          });
+
+          // 4.Updating UI
+          const displayAddress = `${address.substring(0, 6)}...${address.substring(
+            address.length - 4
+          )}`;
+          document.getElementById(
+            "status"
+          ).innerText = `✅ Connected: ${displayAddress}`;
+          document.getElementById("connectBtn").disabled = true;
+
+        } catch (error) {
+          console.error("Wallet connection failed:", error);
+          document.getElementById("status").innerText =
+            "❌ Connection Failed. See console for details.";
+        }
+      };
+
+      /**
+       * Reads the current mood from the smart contract.
+       */
+      getMood = async function () {
+        if (!MoodContractInstance) {
+          document.getElementById("showMood").innerText =
+            "Please connect your wallet first.";
+          return;
+        }
+        try {
+          const mood = await MoodContractInstance.read.getMood();
+          document.getElementById("showMood").innerText = `Your Mood: ${mood}`;
+        } catch (error) {
+           console.error("Error reading mood:", error);
+           document.getElementById("showMood").innerText = "Error reading mood. Check console/network.";
+        }
+      };
+
+      /**
+       * Writes a new mood to the smart contract.
+       */
+      setMood = async function () {
+        if (!MoodContractInstance || !address) {
+          document.getElementById("showMood").innerText =
+            "Please connect your wallet first.";
+          return;
+        }
+        const mood = document.getElementById("mood").value;
+        if (!mood) {
+            alert("Please enter a mood.");
+            return;
+        }
+        
+        document.getElementById("showMood").innerText = "Setting mood... check MetaMask for transaction.";
+
+        try {
+          const hash = await MoodContractInstance.write.setMood([mood], {
+            account: address,
+          });
+          document.getElementById("showMood").innerText = `Transaction sent! Hash: ${hash.substring(0, 10)}...`;
+          console.log("Transaction Hash:", hash);
+        } catch (error) {
+          console.error("Error setting mood:", error);
+          document.getElementById("showMood").innerText = `Transaction failed: ${error.message.substring(0, 50)}...`;
+        }
+      };
+    </script>
+
+    <div>
+      <h1>Mood dApp</h1>
+      <p>Connect your wallet to interact with the Sepolia contract.</p>
+      
+      <button id="connectBtn" onclick="connectWallet()">Connect Wallet</button>
+      <p id="status">Wallet Not Connected</p>
+      
+      <hr />
+
+      <p>Here we can set or get the mood:</p>
+      <label for="mood">Input Mood:</label> <br />
+      <input type="text" id="mood" placeholder="e.g., Happy" />
+
+      <button onclick="getMood()">Get Mood</button>
+      <button onclick="setMood()">Set Mood</button>
+      <p id="showMood"></p>
+    </div>
+  </body>
+</html>
